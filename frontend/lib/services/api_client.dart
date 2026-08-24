@@ -69,8 +69,12 @@ class ApiClient {
     );
   }
 
-  /// Generic request executor with a single automatic retry after refreshing
-  /// the access token if the server responds 401 Unauthorized.
+  /// Generic request executor with:
+  /// - a single automatic retry after refreshing the access token on 401
+  /// - a couple of automatic retries on transient connection-level failures
+  ///   (like a dev tunnel dropping a connection mid-request), since those
+  ///   are network hiccups rather than real errors and usually succeed a
+  ///   moment later.
   Future<dynamic> _send(
     Future<http.Response> Function() requestFn,
     String path, {
@@ -79,16 +83,38 @@ class ApiClient {
     required String method,
     bool withAuth = true,
     bool isRetry = false,
+    int connectionRetriesLeft = 2,
   }) async {
     http.Response response;
 
-    // GET requests build their own headers with auth since they don't go
-    // through the closures above uniformly -- handle explicitly.
-    if (method == 'GET') {
-      final headers = await _headers(withAuth: withAuth);
-      response = await http.get(_uri(path, query), headers: headers);
-    } else {
-      response = await requestFn();
+    try {
+      // GET requests build their own headers with auth since they don't go
+      // through the closures above uniformly -- handle explicitly.
+      if (method == 'GET') {
+        final headers = await _headers(withAuth: withAuth);
+        response = await http.get(_uri(path, query), headers: headers);
+      } else {
+        response = await requestFn();
+      }
+    } on http.ClientException catch (_) {
+      // A dropped/reset connection (common on dev tunnels like ngrok,
+      // especially when several requests fire in a burst right after app
+      // launch) rather than a real server response. Quietly retry a
+      // couple of times with a short pause before giving up.
+      if (connectionRetriesLeft > 0) {
+        await Future.delayed(const Duration(milliseconds: 600));
+        return _send(
+          requestFn,
+          path,
+          query: query,
+          body: body,
+          method: method,
+          withAuth: withAuth,
+          isRetry: isRetry,
+          connectionRetriesLeft: connectionRetriesLeft - 1,
+        );
+      }
+      rethrow;
     }
 
     if (response.statusCode == 401 && withAuth && !isRetry) {

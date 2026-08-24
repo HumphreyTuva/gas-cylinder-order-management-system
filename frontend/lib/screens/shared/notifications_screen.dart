@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 
 import '../../models/notification.dart';
+import '../../providers/auth_provider.dart';
 import '../../services/notification_service.dart';
+import '../customer/order_detail_screen.dart' show OrderDetailScreen;
+import '../staff/staff_order_detail_screen.dart' show StaffOrderDetailScreen;
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -76,6 +80,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     if (!n.isRead) {
                       await _service.markRead(n.id);
                       _refresh();
+                    }
+                    if (n.relatedOrder != null && n.relatedOrder!.isNotEmpty && context.mounted) {
+                      final user = context.read<AuthProvider>().user;
+                      if (user == null) return;
+                      final route = user.isCustomer
+                          ? MaterialPageRoute(builder: (_) => OrderDetailScreen(orderId: n.relatedOrder!))
+                          : MaterialPageRoute(builder: (_) => StaffOrderDetailScreen(orderId: n.relatedOrder!));
+                      Navigator.of(context).push(route);
                     }
                   },
                 );

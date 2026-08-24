@@ -4,6 +4,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
 
 import 'firebase_options.dart';
+import 'navigation_service.dart';
 import 'providers/auth_provider.dart';
 import 'screens/auth_gate.dart';
 import 'services/push_notification_service.dart';
@@ -43,6 +44,7 @@ class GasCylinderApp extends StatelessWidget {
         title: 'Gas Cylinder Orders',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.theme,
+        navigatorKey: navigatorKey,
         home: const AuthGate(),
       ),
     );
